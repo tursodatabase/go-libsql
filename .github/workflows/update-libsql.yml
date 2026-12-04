@@ -71,6 +71,7 @@ jobs:
         with:
           toolchain: stable
           override: true
+          components: llvm-tools
 
       - name: Install cross
         run: cargo install cross
@@ -87,6 +88,13 @@ jobs:
       - name: Copy library files
         run: |
           cp libsql/target/${{ matrix.target }}/release/libsql_experimental.a go-libsql/lib/${{ matrix.output_dir }}/
+
+      # Go 1.26.11+ and 1.27.4+ refuse to link archives with LLVM bitcode
+      # sections (golang/go#83126), and Rust's std objects always carry them.
+      - name: Strip LLVM bitcode
+        run: |
+          objcopy="$(rustc --print sysroot)/lib/rustlib/$(rustc -vV | sed -n 's/^host: //p')/bin/llvm-objcopy"
+          "$objcopy" --remove-section=.llvmbc --remove-section=.llvmcmd go-libsql/lib/${{ matrix.output_dir }}/libsql_experimental.a
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
@@ -120,6 +128,7 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-darwin
+          components: llvm-tools
 
       - name: Build libsql for macOS
         working-directory: libsql/bindings/c
@@ -133,6 +142,11 @@ jobs:
       - name: Copy library files
         run: |
           cp libsql/target/release/libsql_experimental.a go-libsql/lib/darwin_arm64/
+
+      - name: Strip LLVM bitcode
+        run: |
+          objcopy="$(rustc --print sysroot)/lib/rustlib/$(rustc -vV | sed -n 's/^host: //p')/bin/llvm-objcopy"
+          "$objcopy" --remove-section=__LLVM,__bitcode --remove-section=__LLVM,__cmdline go-libsql/lib/darwin_arm64/libsql_experimental.a
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
@@ -169,7 +183,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v4
         with:
-          go-version: '1.20'
+          go-version: stable
 
       - name: Verify Linux AMD64 build
         run: |
@@ -207,7 +221,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v4
         with:
-          go-version: '1.20'
+          go-version: stable
 
       - name: Install cross-compiler for ARM64
         run: |
@@ -250,7 +264,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v4
         with:
-          go-version: '1.20'
+          go-version: stable
 
       - name: Verify Darwin ARM64 build
         run: |
